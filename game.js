@@ -92,7 +92,15 @@
     const da = sim.netInfo[sim.netOf[a]].drivers, db = sim.netInfo[sim.netOf[b]].drivers;
     if (da.length && db.length) {
       SFX.bad();
-      toast('⚡ <b>Short circuit blocked.</b> ' + pinName(da[0]) + ' and ' + pinName(db[0]) + ' are both outputs. Two outputs must never be tied together. Connect an <b>output → input</b>.', 'bad', 5200);
+      if (sim.isOutput(a) && sim.isOutput(b)) {
+        toast('⚡ <b>Short circuit blocked.</b> ' + pinName(a) + ' and ' + pinName(b) + ' are both outputs. Two outputs must never be tied together. Connect an <b>output → input</b>.', 'bad', 5200);
+      } else {
+        // one clicked socket is an input that is already fed by another output
+        const busy = sim.isOutput(b) ? a : b, has = busy === a ? da[0] : db[0], extra = busy === a ? db[0] : da[0];
+        toast('⚡ <b>Short circuit blocked.</b> ' + pinName(busy) + ' already gets its signal from <b>' + pinName(has) + '</b>. An input takes only <b>one</b> signal; adding ' + pinName(extra) + ' would short two outputs together.<br>' +
+          '• Same signal to more inputs? Stacking is fine: start the new wire from ' + pinName(has) + ' or click its black plug.<br>' +
+          '• Need both signals? Put them into a gate (AND / OR) first.<br>• Swapping the signal? Delete the old wire first.', 'bad', 9000);
+      }
       return;
     }
     if (!da.length && !db.length) toast('Linked two inputs. They share a net, but nothing drives it yet (it reads 0). Add an output to drive it.', 'warn', 4200);

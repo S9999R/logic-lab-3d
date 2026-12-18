@@ -6,6 +6,7 @@
 
   const HIGH = new T.Color('#39ff88');
   const LOWC = new T.Color('#1b2a22');
+  const SOCK_TOP = 0.18, PLUG_H = 0.26, WIRE_Y = SOCK_TOP + PLUG_H + 0.06;   // plugs stack PLUG_H high on a socket
 
   // ---------- geometry per part type ----------
   function geom(p) {
@@ -158,6 +159,7 @@
         hole: new T.MeshBasicMaterial({ color: '#050505' }),
         hit: new T.MeshBasicMaterial({ visible: false }),
         dot: new T.MeshBasicMaterial({ color: '#fffbd0' }),
+        plug: new T.MeshStandardMaterial({ color: '#141416', roughness: 0.35, metalness: 0.15 }),
       };
       this.geo = {
         sock: new T.CylinderGeometry(0.2, 0.22, 0.16, 20),
@@ -165,7 +167,8 @@
         ring: new T.TorusGeometry(0.29, 0.045, 8, 28),
         hit: new T.SphereGeometry(0.34, 10, 8),
         dot: new T.SphereGeometry(0.075, 8, 6),
-        plug: new T.CylinderGeometry(0.11, 0.11, 0.38, 12),
+        plug: new T.CylinderGeometry(0.27, 0.29, PLUG_H, 28),   // black round banana-plug head
+        collar: new T.CylinderGeometry(0.12, 0.17, 0.07, 16),    // wire-coloured collar on top
       };
       this.haloTex = canvasTex(1, 1, (g, W, H) => { const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2); gr.addColorStop(0, 'rgba(255,80,60,1)'); gr.addColorStop(0.35, 'rgba(255,40,30,0.45)'); gr.addColorStop(1, 'rgba(255,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }, 128);
 
@@ -312,11 +315,11 @@
     }
 
     // ---------- wires ----------
-    curveFor(a, b) {
+    curveFor(a, b, ya = WIRE_Y, yb = WIRE_Y) {
       const pa = this.pins[a].pos, pb = this.pins[b].pos;
       const dist = pa.distanceTo(pb);
-      const h = Math.min(3.6, 0.55 + dist * 0.2);
-      const p0 = pa.clone().setY(0.42), p3 = pb.clone().setY(0.42);
+      const h = Math.max(ya, yb) - WIRE_Y + Math.min(3.6, 0.55 + dist * 0.2);
+      const p0 = pa.clone().setY(ya), p3 = pb.clone().setY(yb);
       const dir = p3.clone().sub(p0).multiplyScalar(0.12);
       return new T.CubicBezierCurve3(p0, p0.clone().add(new T.Vector3(dir.x, h, dir.z)), p3.clone().add(new T.Vector3(-dir.x, h, -dir.z)), p3);
     }
@@ -324,9 +327,13 @@
     setWires(wires) {
       this.clearGroup(this.wireGroup);
       this.wireMeshes = [];
+      this.plugHits = [];
+      this.stack = {};   // how many plugs already sit on each socket: the next one goes on top
+      const slot = pid => (this.stack[pid] = (this.stack[pid] || 0) + 1) - 1;
       for (const w of wires) {
         if (!this.pins[w.a] || !this.pins[w.b]) continue;
-        const curve = this.curveFor(w.a, w.b);
+        const ka = slot(w.a), kb = slot(w.b);
+        const curve = this.curveFor(w.a, w.b, WIRE_Y + ka * PLUG_H, WIRE_Y + kb * PLUG_H);
         const col = new T.Color(w.locked ? '#9aa4b5' : w.color);
         const mat = new T.MeshStandardMaterial({ color: col, emissive: col.clone(), emissiveIntensity: 0, roughness: 0.45, metalness: 0.05 });
         const tube = new T.Mesh(new T.TubeGeometry(curve, 48, w.locked ? 0.05 : 0.075, 8, false), mat);
@@ -337,7 +344,19 @@
         const hit = new T.Mesh(new T.TubeGeometry(curve, 24, 0.34, 6, false), this.mat.hit);
         hit.userData = { kind: 'wire', wire: w };
         this.wireGroup.add(hit);
-        const plugs = [w.a, w.b].map(pid => { const pl = new T.Mesh(this.geo.plug, new T.MeshStandardMaterial({ color: w.locked ? '#5c6370' : col.clone().multiplyScalar(0.7), roughness: 0.5 })); pl.position.copy(this.pins[pid].pos).setY(0.36); pl.castShadow = true; this.wireGroup.add(pl); return pl; });
+        const collarMat = new T.MeshStandardMaterial({ color: col, roughness: 0.5 });
+        const plugs = [[w.a, ka], [w.b, kb]].map(([pid, k]) => {
+          const base = SOCK_TOP + k * PLUG_H;
+          const pl = new T.Mesh(this.geo.plug, this.mat.plug);
+          pl.position.copy(this.pins[pid].pos).setY(base + PLUG_H / 2);
+          pl.castShadow = true;
+          pl.userData = { kind: 'pin', pin: pid };   // click a plug = start a new wire from that socket (stacking)
+          const collar = new T.Mesh(this.geo.collar, collarMat);
+          collar.position.copy(this.pins[pid].pos).setY(base + PLUG_H + 0.03);
+          this.wireGroup.add(pl, collar);
+          this.plugHits.push(pl);
+          return pl;
+        });
         const dots = [0, 1].map(() => { const d = new T.Mesh(this.geo.dot, this.mat.dot); d.visible = false; this.wireGroup.add(d); return d; });
         this.wireMeshes.push({ w, tube, hit, mat, curve, dots, plugs, base: col });
       }
@@ -410,7 +429,7 @@
       this.ray.setFromCamera(this.mouse, this.camera);
     }
     pick() {
-      const pinHits = this.ray.intersectObjects(Object.values(this.pins).map(p => p.hit), false);
+      const pinHits = this.ray.intersectObjects(Object.values(this.pins).map(p => p.hit).concat(this.plugHits || []), false);
       if (pinHits.length) return pinHits[0].object.userData;
       const objs = [];
       this.levelGroup.traverse(o => { if (o.userData && o.userData.kind === 'switch') objs.push(o); });
@@ -485,7 +504,7 @@
       let end = new T.Vector3();
       if (this.hoverPin && this.pins[this.hoverPin]) end.copy(this.pins[this.hoverPin].pos);
       else if (!this.ray.ray.intersectPlane(this.boardPlane, end)) return;
-      const p0 = a.pos.clone().setY(0.42), p3 = end.clone().setY(0.42);
+      const p0 = a.pos.clone().setY(WIRE_Y + ((this.stack && this.stack[this.pending]) || 0) * PLUG_H), p3 = end.clone().setY(WIRE_Y);
       const h = Math.min(3.6, 0.55 + p0.distanceTo(p3) * 0.2);
       const c = new T.CubicBezierCurve3(p0, p0.clone().setY(h), p3.clone().setY(h), p3);
       const pts = c.getPoints(31);
