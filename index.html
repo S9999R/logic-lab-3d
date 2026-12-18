@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logic Lab 3D — DLD Lab Exam Trainer</title>
+<meta name="claude:search" content="A 3D digital logic trainer board game for practising DLD lab experiments 6 to 11. Players plug coloured jumper wires between switches, logic gates, adders, decoders, multiplexers, JK flip-flops and a seven-segment display, then run a live truth-table test. Each level also has fillable lab tables, multiple-choice questions and a solved answer key. Similar to a breadboard or Logisim-style circuit simulator.">
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel2: #1d232c; --line: #2b3440; --text: #e6edf3; --mute: #8b97a6;
+    --accent: #39d98a; --accent2: #2fb3ff; --warn: #ffb020; --bad: #ff5370; --gold: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #app { display: grid; grid-template-columns: 230px minmax(0,1fr) 390px; overflow: hidden; grid-template-rows: 52px 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #0b0e12; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  header { overflow: hidden; }
+  header h1 span { color: var(--accent); }
+  header .grow { flex: 1; }
+  .hbtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .hbtn:hover { border-color: var(--accent); }
+  #stars { color: var(--gold); font-weight: 700; white-space: nowrap; }
+  #menuBtn { display: none; }
+
+  /* level list */
+  #levels { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
+  .lv { display: block; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 4px; }
+  .lv:hover { background: var(--panel2); }
+  .lv.on { background: var(--panel2); border-color: var(--accent); }
+  .lv .ex { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
+  .lv .tt { font-weight: 600; }
+  .lv .st { font-size: 12px; color: var(--mute); margin-top: 2px; }
+  .lv .st b { color: var(--gold); }
+  .lvhead { font-size: 11px; color: var(--mute); padding: 6px 8px; text-transform: uppercase; letter-spacing: .6px; }
+
+  /* stage */
+  #stage { position: relative; overflow: hidden; }
+  #view { position: absolute; inset: 0; }
+  #hud { position: absolute; left: 12px; top: 10px; background: rgba(11,14,18,.82); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; pointer-events: none; max-width: 44%; }
+  #hud .k { color: var(--mute); }
+  #hud .v1 { color: var(--accent); font-weight: 700; }
+  #hud .v0 { color: #6c7a89; font-weight: 700; }
+  #status { position: absolute; right: 12px; top: 10px; max-width: 52%; background: rgba(11,14,18,.85); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; font-size: 12.5px; pointer-events: none; text-align: right; }
+  #toolbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; background: rgba(11,14,18,.9); border: 1px solid var(--line); border-radius: 14px; padding: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); }
+  .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #0007; padding: 0; }
+  .sw.on { outline: 3px solid #fff; outline-offset: 1px; }
+  .tb { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; white-space: nowrap; }
+  .tb:hover:not(:disabled) { border-color: var(--accent2); }
+  .tb:disabled { opacity: .4; cursor: default; }
+  .tb.primary { background: linear-gradient(180deg, #2bd17f, #1fa463); border-color: #1fa463; color: #04130b; font-weight: 700; }
+  .sep { width: 1px; height: 26px; background: var(--line); margin: 0 2px; }
+  #tip { position: fixed; pointer-events: none; background: #0b0e12f0; border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; display: none; z-index: 50; white-space: nowrap; }
+  #toast { position: absolute; left: 50%; top: 118px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; z-index: 20; }
+  .toast { background: #11161d; border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 10px; padding: 8px 14px; max-width: 520px; box-shadow: 0 8px 30px #0008; animation: tin .25s ease; }
+  .toast.good { border-left-color: var(--accent); } .toast.bad { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
+  @keyframes tin { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* right panel */
+  #side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  #tabs { display: flex; border-bottom: 1px solid var(--line); }
+  #tabs button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 4px; color: var(--mute); font-weight: 600; }
+  #tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  #pane { overflow-y: auto; padding: 14px; flex: 1; }
+  .exp { font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
+  h2 { margin: 2px 0 8px; font-size: 19px; }
+  h3 { margin: 16px 0 6px; font-size: 14px; color: #cfd8e3; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .card.note { border-color: #6b5a20; background: #221d0f; }
+  .card.good { border-color: #1f6b45; background: #0f2219; }
+  .card.bad { border-color: #6b2030; background: #22101a; }
+  ul, ol { margin: 4px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .mute { color: var(--mute); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; }
+  .btn:hover { border-color: var(--accent2); }
+  .btn.primary { background: linear-gradient(180deg, #2bd17f, #1fa463); border-color: #1fa463; color: #04130b; font-weight: 700; }
+  table.lt { border-collapse: collapse; width: 100%; font: 13px ui-monospace, Consolas, monospace; margin: 6px 0; }
+  table.lt th, table.lt td { border: 1px solid var(--line); padding: 3px 4px; text-align: center; }
+  table.lt th { background: #0f141a; color: #b8c4d2; font-weight: 600; }
+  table.lt td.given { color: #c9d3de; }
+  .cell { min-width: 30px; width: 100%; background: #0f141a; border: 1px dashed #3a4656; border-radius: 6px; padding: 3px 2px; font: inherit; color: var(--text); }
+  .cell.ok { border: 1px solid var(--accent); background: #0f2a1b; }
+  .cell.no { border: 1px solid var(--bad); background: #2a0f17; }
+  .cell.rev { border: 1px solid var(--gold); background: #2a230f; }
+  select.cell { appearance: none; text-align: center; }
+  .scroll { overflow-x: auto; }
+  .obs td.p { color: var(--accent); } .obs td.f { color: var(--bad); font-weight: 700; }
+  .obs tr.cur td { background: #1b2a3a; }
+  .q { margin: 12px 0; }
+  .q .qq { font-weight: 600; margin-bottom: 6px; }
+  .opt { display: block; width: 100%; text-align: left; background: #0f141a; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; margin: 4px 0; }
+  .opt:hover:not(:disabled) { border-color: var(--accent2); }
+  .opt.right { border-color: var(--accent); background: #0f2a1b; }
+  .opt.wrong { border-color: var(--bad); background: #2a0f17; }
+  .why { font-size: 13px; color: #b9c6d4; margin-top: 4px; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #0f141a; border: 1px solid var(--line); font-size: 11px; color: var(--mute); }
+  kbd { background: #0f141a; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 12px; }
+
+  /* modal */
+  #modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+  #modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 20px 22px; }
+  #modal .x { float: right; }
+
+  #levels { grid-column: 1; grid-row: 2; } #stage { grid-column: 2; grid-row: 2; } #side { grid-column: 3; grid-row: 2; }
+  @media (max-width: 1100px) { #app { grid-template-columns: 0 minmax(0,1fr) 360px; } #levels { position: fixed; left: 0; top: 52px; bottom: 0; width: 250px; z-index: 30; transform: translateX(-100%); transition: transform .2s; } #levels.open { transform: none; } #menuBtn { display: inline-block; } }
+  @media (max-width: 760px) {
+    #app { grid-template-columns: minmax(0,1fr); grid-template-rows: 52px 56vh minmax(0,1fr); }
+    .lbl { display: none; } header { gap: 8px; padding: 0 8px; } #side { min-width: 0; }
+    #stage { grid-column: 1; grid-row: 2; } #side { grid-column: 1; grid-row: 3; }
+    #side { border-left: 0; border-top: 1px solid var(--line); min-height: 0; }
+    header h1 { font-size: 14px; } #stars { display: none; }
+    #toolbar { gap: 4px; padding: 5px; bottom: 6px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; } .tb { padding: 6px 8px; font-size: 13px; } .sw { width: 18px; height: 18px; } #swatches { gap: 3px !important; } .sep { display: none; } #testBtn { order: -1; } #swatches { order: 1; }
+    #hud { font-size: 11px; max-width: 70%; } #status { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="hbtn" id="menuBtn" aria-label="Levels">☰</button>
+    <h1>Logic Lab <span>3D</span> · DLD Lab Exam Trainer</h1>
+    <div class="grow"></div>
+    <span id="stars">★ 0</span>
+    <button class="hbtn" id="keyBtn" title="All solved answers">📖<span class="lbl"> Answer Sheet</span></button>
+    <button class="hbtn" id="helpBtn" title="How to play">?</button>
+    <button class="hbtn" id="muteBtn" title="Sound on/off">🔊</button>
+  </header>
+  <nav id="levels" aria-label="Levels"></nav>
+  <main id="stage">
+    <div id="view"></div>
+    <div id="hud"></div>
+    <div id="status"></div>
+    <div id="toast"></div>
+    <div id="toolbar">
+      <span class="mute lbl" style="font-size:12px">Wire</span>
+      <span id="swatches" style="display:flex;gap:5px"></span>
+      <span class="sep"></span>
+      <button class="tb" id="delBtn" disabled title="Delete the selected wire (Del)">🗑<span class="lbl"> Delete</span></button>
+      <button class="tb" id="undoBtn" title="Undo last wire (Ctrl+Z)">↶<span class="lbl"> Undo</span></button>
+      <button class="tb" id="clearBtn" title="Remove all of your wires">✖<span class="lbl"> Clear</span></button>
+      <button class="tb" id="solBtn" title="Auto-wire the reference circuit">💡<span class="lbl"> Solution</span></button>
+      <span class="sep"></span>
+      <button class="tb" id="topBtn" title="Top view (T)">⬒<span class="lbl"> Top</span></button>
+      <button class="tb" id="viewBtn" title="Reset camera (R)">⟲<span class="lbl"> View</span></button>
+      <button class="tb" id="rstBtn" title="Power-cycle: flip-flops back to 0">⏻<span class="lbl"> Reset FF</span></button>
+      <button class="tb primary" id="testBtn" data-ga-action="run-test">▶ Run Test</button>
+    </div>
+  </main>
+  <aside id="side">
+    <div id="tabs">
+      <button data-tab="task" class="on">Task</button>
+      <button data-tab="tables">Tables</button>
+      <button data-tab="quiz">Quiz</button>
+      <button data-tab="key">Answers</button>
+    </div>
+    <div id="pane"></div>
+  </aside>
+</div>
+<div id="tip"></div>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>window.__GA_READY__ = false;</script>
+<script src="vendor/three.classic.js"></script>
+<script src="sim.js?v=4"></script>
+<script src="levels.js?v=4"></script>
+<script src="board3d.js?v=4"></script>
+<script src="game.js?v=4"></script>
+</body>
+</html>
