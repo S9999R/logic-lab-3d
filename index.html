@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logic Lab 3D — DLD Lab Exam Trainer</title>
+<meta name="author" content="Mohammed Al Rashidi">
 <meta name="claude:search" content="A 3D digital logic trainer board game for practising DLD lab experiments 6 to 11. Players plug coloured jumper wires between switches, logic gates, adders, decoders, multiplexers, JK flip-flops and a seven-segment display, then run a live truth-table test. Each level also has fillable lab tables, multiple-choice questions and a solved answer key. Similar to a breadboard or Logisim-style circuit simulator.">
 <style>
   :root {
@@ -17,6 +18,7 @@
   header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #0b0e12; border-bottom: 1px solid var(--line); }
   header h1 { font-size: 16px; margin: 0; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   header { overflow: hidden; }
+  .owner { flex-shrink: 0; white-space: nowrap; font-size: 13px; font-weight: 600; color: #d7dde6; padding-right: 14px; border-right: 1px solid var(--line); }
   header h1 span { color: var(--accent); }
   header .grow { flex: 1; }
   .hbtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
@@ -111,16 +113,18 @@
     .lbl { display: none; } header { gap: 8px; padding: 0 8px; } #side { min-width: 0; }
     #stage { grid-column: 1; grid-row: 2; } #side { grid-column: 1; grid-row: 3; }
     #side { border-left: 0; border-top: 1px solid var(--line); min-height: 0; }
-    header h1 { font-size: 14px; } #stars { display: none; }
+    header h1 { font-size: 14px; } #stars { display: none; } .owner { font-size: 12px; padding-right: 8px; }
     #toolbar { gap: 4px; padding: 5px; bottom: 6px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; } .tb { padding: 6px 8px; font-size: 13px; } .sw { width: 18px; height: 18px; } #swatches { gap: 3px !important; } .sep { display: none; } #testBtn { order: -1; } #swatches { order: 1; }
     #hud { font-size: 11px; max-width: 70%; } #status { display: none; }
   }
+  @media (max-width: 480px) { header h1 { display: none; } .owner { border-right: 0; } }   /* phones: keep the owner name, drop the squeezed title */
 </style>
 </head>
 <body>
 <div id="app">
   <header>
     <button class="hbtn" id="menuBtn" aria-label="Levels">☰</button>
+    <span class="owner" title="© Mohammed Al Rashidi. All rights reserved.">© Mohammed Al Rashidi</span>
     <h1>Logic Lab <span>3D</span> · DLD Lab Exam Trainer</h1>
     <div class="grow"></div>
     <span id="stars">★ 0</span>
