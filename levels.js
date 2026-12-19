@@ -236,6 +236,15 @@
   const lit = (k, bit) => (k >> bit) & 1; // A2 = bit 2
   const src91 = (bit, val) => val ? (['SA0','SA1','SA2'][bit] + '.out') : (['N0','N1','N2'][bit] + '.y');
   const andWires = (k) => [['a', 2], ['b', 1], ['c', 0]].map(([pin, bit]) => [src91(bit, lit(k, bit)), 'G' + k + '.' + pin]);
+  // Like the bus lines with junction dots in Fig 9.1: each signal runs to its first AND input,
+  // then hops from that input to the next one that needs it (a daisy chain of stacked plugs).
+  const chain91 = (ks) => {
+    const last = {}, out = [];
+    for (const k of ks) for (const [src, dst] of andWires(k)) { out.push([last[src] || src, dst]); last[src] = dst; }
+    return out;
+  };
+  const lastPin91 = (src) => { let p = null; for (const k of range(6)) for (const [s2, d] of andWires(k)) if (s2 === src) p = d; return p; };
+  const solve91 = (ks) => { const seen = {}; return ks.flatMap(k => andWires(k).map(([src, dst]) => { const from = seen[src] || lastPin91(src) || src; seen[src] = dst; return [from, dst]; })); };
   const L91 = {
     id: '9.1', exp: 'Experiment 9.1', title: '3-to-8 Line Decoder', pages: 'manual p. 55–57',
     objective: 'Turn a 3-bit binary input into one active line out of 8.',
@@ -243,8 +252,8 @@
     theory: ['N inputs → 2ᴺ outputs. Exactly one output is 1 for each input code.', 'Dk = AND of the three literals that match k in binary, e.g. D6 = A2·A1·A0′ (110).', 'D7 = A2·A1·A0 (111).'],
     steps: ['A2→NOT(top), A1→NOT(middle), A0→NOT(bottom).', 'D6 gate: A2, A1, A0′ (NOT output of A0).', 'D7 gate: A2, A1, A0.'],
     parts: parts91,
-    prewired: [...range(6).flatMap(andWires), ...range(8).map(k => ['G' + k + '.y', 'D' + k + '.in'])],
-    solution: [['SA2.out','N2.a'],['SA1.out','N1.a'],['SA0.out','N0.a'], ...andWires(6), ...andWires(7)],
+    prewired: [...chain91(range(6)), ...range(8).map(k => ['G' + k + '.y', 'D' + k + '.in'])],
+    solution: [['SA2.out','N2.a'],['SA1.out','N1.a'],['SA0.out','N0.a'], ...solve91([6, 7])],
     check: { kind: 'comb', ins: ['SA2','SA1','SA0'], outs: [7,6,5,4,3,2,1,0].map(k => 'D' + k + '.in'), outNames: ['D7','D6','D5','D4','D3','D2','D1','D0'], f: (v) => { const n = v[0] * 4 + v[1] * 2 + v[2]; return [7,6,5,4,3,2,1,0].map(k => k === n ? 1 : 0); } },
     tables: [
       { id: 't91', title: 'Table 9.1 — 3-to-8 decoder', head: ['A2','A1','A0','D7','D6','D5','D4','D3','D2','D1','D0'],
@@ -349,7 +358,8 @@
     { id: 'DISP', type: 'seg7', x: 9.5, z: 3, label: '7-SEG' },
   ];
   const segWires = global.LogicSim.SEGS.map(s => ['U1.' + s, 'DISP.' + s]);
-  const jkH = [['VH.out','F1.J'],['VH.out','F1.K'],['VH.out','F2.J'],['VH.out','F2.K'],['VH.out','F3.J'],['VH.out','F3.K']];
+  // Fig 11.1/11.2: the H line runs along the top with a junction dot at each flip-flop, dropping to J and K
+  const jkH = [['VH.out','F1.J'],['F1.J','F1.K'],['F1.J','F2.J'],['F2.J','F2.K'],['F2.J','F3.J'],['F3.J','F3.K']];
   const outsToDec = [['F1.Q','U1.D0'],['F2.Q','U1.D1'],['F3.Q','U1.D2'],['VL.out','U1.D3']];
   const cnt = (dir) => { const r = []; let s = 0; for (let i = 0; i < 10; i++) { s = (s + dir + 8) % 8; r.push(s); } return r; };
   const seqCnt = (dir) => cnt(dir).map((s, i) => ({ pulse: 'S0', expect: { 'U1.D3': 0, 'U1.D2': (s >> 2) & 1, 'U1.D1': (s >> 1) & 1, 'U1.D0': s & 1 }, label: 'Clock ↓' + (i + 1) + ' → ' + bits(s, 3).join('') + ' (' + s + ')', row: i }));
@@ -370,7 +380,7 @@
       { q: 'How many flip-flops does a MOD-8 counter need?', opts: ['2','3','4','8'], ans: 1, why: '2³ = 8 states.' },
       { q: 'In Fig 11.1, what makes it count UP?', opts: ['J and K tied to L','FF2 clocked from 1Q','FF2 clocked from 1Q′','Using a 7-segment display'], ans: 1, why: 'With falling-edge flip-flops, clocking from Q gives an up count.' },
     ],
-    tips: ['If the display stays at 0 or only flips 0/1, check that J and K of every stage go to H.', 'H can feed many pins: chain one wire after another, or run several wires from the H socket.'],
+    tips: ['If the display stays at 0 or only flips 0/1, check that J and K of every stage go to H.', 'H feeds six pins, like the H line in the figure: H → 1J, then hop 1J → 1K and 1J → 2J, and so on. A socket holds at most 4 stacked plugs.'],
   };
   const L11D = {
     id: '11D', exp: 'Experiment 11 (Fig 11.2)', title: 'MOD-8 Asynchronous DOWN Counter', pages: 'manual p. 64–66',

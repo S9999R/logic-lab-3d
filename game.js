@@ -84,6 +84,7 @@
   }
 
   // ---------- wiring rules ----------
+  const MAX_STACK = 4;
   function connect(a, b) {
     if (G.testing) return;
     const sim = G.sim;
@@ -101,6 +102,15 @@
           '• Same signal to more inputs? Stacking is fine: start the new wire from ' + pinName(has) + ' or click its black plug.<br>' +
           '• Need both signals? Put them into a gate (AND / OR) first.<br>• Swapping the signal? Delete the old wire first.', 'bad', 9000);
       }
+      return;
+    }
+    // a real stack of banana plugs tops out at about 4: beyond that, continue from a socket the signal already reaches
+    const plugsOn = pin => allWires().filter(w => w.a === pin || w.b === pin).length;
+    const full = [a, b].find(p => plugsOn(p) >= MAX_STACK);
+    if (full) {
+      SFX.bad();
+      toast('🔌 <b>' + pinName(full) + '</b> already has ' + MAX_STACK + ' plugs stacked on it, as many as a real plug stack holds. ' +
+        'Continue the chain from another socket that already carries this signal, like the junction dots in the manual\'s figures.', 'warn', 6500);
       return;
     }
     if (!da.length && !db.length) toast('Linked two inputs. They share a net, but nothing drives it yet (it reads 0). Add an output to drive it.', 'warn', 4200);
