@@ -26,6 +26,8 @@
     nor2:   { ins: ['a','b'], outs: ['y'], op: 'nor' },
     not1:   { ins: ['a'], outs: ['y'], op: 'not' },
     and3:   { ins: ['a','b','c'], outs: ['y'], op: 'and' },
+    and4:   { ins: ['a','b','c','d'], outs: ['y'], op: 'and' },
+    or3:    { ins: ['a','b','c'], outs: ['y'], op: 'or' },
     or8:    { ins: ['i0','i1','i2','i3','i4','i5','i6','i7'], outs: ['y'], op: 'or' },
     fa:     { ins: ['A','B','Cin'], outs: ['S','Cout'] },
     dec38:  { ins: ['A2','A1','A0'], outs: ['D0','D1','D2','D3','D4','D5','D6','D7'] },

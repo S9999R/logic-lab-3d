@@ -1,4 +1,4 @@
-/* Logic Lab 3D — level data, taken from the DLD Lab Manual (Experiments 6–11).
+/* Logic Lab 3D — level data, taken from the DLD Lab Manual (Experiments 1–11).
  * Board coordinates: x left→right (-13..13), z top→bottom (-8..8) as seen from the default camera.
  * Table cells: plain value = printed in the manual; {a, opts} = blank the student fills in.
  */
@@ -10,6 +10,482 @@
   const LETTERS = ['A','b','C','d','E','F','H','L','P','U'];
   const SEG7 = global.LogicSim.BCD7;
   const range = (n) => Array.from({ length: n }, (_, i) => i);
+
+  // ---------- Experiments 1–5: shared builders ----------
+  const GATE = { and2: 'AND', and3: 'AND', and4: 'AND', or2: 'OR', or3: 'OR', or8: 'OR', xor2: 'XOR', nand2: 'NAND', nor2: 'NOR', not1: 'NOT' };
+  const gate = (id, type, x, z, label) => ({ id, type, x, z, label: label || GATE[type] });
+  const led = (i, z, sub, x) => ({ id: 'H' + i, type: 'led', x: x || 10.5, z, label: 'H' + i, sub });
+  const switches = (names) => names.map((n, i) => ({ id: 'S' + i, type: 'switch', x: -11 + 2.7 * i, z: 6, label: 'S' + i, sub: n }));
+  const VARS = ['A', 'B', 'C', 'D'];
+  const swIds = (k) => range(k).map(i => 'S' + i);
+  const not = (x) => (x ? 0 : 1);
+  // Truth table whose Q column can be recorded from an LED
+  const truth = (id, title, k, f, pin) => ({
+    id, title, head: [...VARS.slice(0, k), 'Q'], rows: range(1 << k).map(n => [...bits(n, k), A(f(...bits(n, k)))]),
+    rec: { ins: swIds(k), outs: { [k]: pin } },
+  });
+  // fs[i] is the function LED Hi must show
+  const comb = (k, ...fs) => ({ kind: 'comb', ins: swIds(k), outs: fs.map((_, i) => 'H' + i + '.in'), outNames: fs.map((_, i) => (fs.length > 1 ? 'H' + i : 'Q')), f: (v) => fs.map(f => f(...v)) });
+
+  // ---------- Experiment 1 ----------
+  const and = (a, b) => a & b, or = (a, b) => a | b, xor = (a, b) => a ^ b;
+  const nand = (a, b) => not(a & b), nor = (a, b) => not(a | b), xnor = (a, b) => not(a ^ b);
+  const GATE_NAMES = ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR'];
+
+  // Fig 1.1–1.5: one gate per board, always on H0, exactly as each figure is drawn
+  const oneGate = (id, name, type, sub, f, extra) => {
+    const k = type === 'not1' ? 1 : 2;
+    return {
+      id, exp: 'Experiment 1 (Fig ' + id + ')', title: name + ' Gate', pages: 'manual p. 6–10',
+      objective: 'Study the operation of the ' + name + ' gate.',
+      prewired: [],
+      parts: [...switches(['A', 'B'].slice(0, k)), gate('G1', type, 0, -2), led(0, -2, sub)],
+      solution: [['S0.out','G1.a'], ...(k === 2 ? [['S1.out','G1.b']] : []), ['G1.y','H0.in']],
+      check: comb(k, f),
+      tables: [truth('t' + id.replace('.', ''), 'Table ' + id + ' — ' + name, k, f, 'H0.in')],
+      ...extra,
+    };
+  };
+  const L11 = oneGate('1.1', 'AND', 'and2', 'Q = A · B', and, {
+    story: 'Build Fig 1.1. Switch <b>S0</b> is input A, switch <b>S1</b> is input B, and the output Q goes to LED <b>H0</b>.',
+    theory: ['<b>AND</b> (A · B) is logical multiplication.', 'Q is 1 only when <b>all</b> inputs are 1.', 'Chip symbol: <b>&amp;</b>'],
+    steps: ['S0 → AND input A.', 'S1 → AND input B.', 'AND output → H0. Then press <b>Run Test</b>.'],
+    mcq: [
+      { q: 'The output of an AND gate is 1 when:', opts: ['any input is 1','all inputs are 1','all inputs are 0','the inputs are different'], ans: 1, why: 'One 0 is enough to make the result 0.' },
+      { q: 'How many rows of Table 1.1 have Q = 1?', opts: ['1','2','3','4'], ans: 0, why: 'Only A = 1, B = 1.' },
+    ],
+    tips: ['Click a socket, then click the socket you want to connect it to.'],
+  });
+  const L12 = oneGate('1.2', 'OR', 'or2', 'Q = A + B', or, {
+    story: 'Build Fig 1.2. The wiring is the same as Fig 1.1, but the gate is an <b>OR</b>. The output Q goes to LED <b>H0</b>.',
+    theory: ['<b>OR</b> (A + B) is logical addition.', 'Q is 0 only when <b>all</b> inputs are 0.', 'Chip symbol: <b>≥1</b>, "one or more inputs are 1".'],
+    steps: ['S0 → OR input A.', 'S1 → OR input B.', 'OR output → H0. Then run the test.'],
+    mcq: [
+      { q: 'The output of an OR gate is 0 when:', opts: ['any input is 0','all inputs are 1','all inputs are 0','the inputs are equal'], ans: 2, why: 'A single 1 is enough to make OR give 1.' },
+      { q: 'With A = 1 and B = 1, A + B is:', opts: ['0','1','2','10'], ans: 1, why: 'This is logic, not arithmetic: 1 OR 1 = 1.' },
+    ],
+    tips: ['Compare with the AND gate: rows 01 and 10 change from 0 to 1.'],
+  });
+  const L13 = oneGate('1.3', 'NOT', 'not1', 'Q = A′', not, {
+    story: 'Build Fig 1.3. A NOT gate has only <b>one</b> input, so you need only switch <b>S0</b>. The output Q goes to LED <b>H0</b>.',
+    theory: ['<b>NOT</b> (A′) gives the complement, the opposite of its input.', 'It is also called an <b>inverter</b>.', 'Chip symbol: <b>1</b> with a bubble on the output. The bubble means "inverted".'],
+    steps: ['S0 → NOT input.', 'NOT output → H0. Then run the test.'],
+    mcq: [
+      { q: 'Which gate is also called an inverter?', opts: ['AND','OR','NOT','XOR'], ans: 2, why: 'NOT outputs the complement of its input.' },
+      { q: 'How many inputs does a NOT gate have?', opts: ['1','2','3','4'], ans: 0, why: 'It inverts a single signal.' },
+    ],
+    tips: ['H0 is on while S0 is off. That is correct for a NOT gate.'],
+  });
+
+  const L14 = oneGate('1.4', 'NAND', 'nand2', 'Q = (A · B)′', nand, {
+    story: 'Build Fig 1.4. Switch <b>S0</b> is input A, switch <b>S1</b> is input B, and the output Q goes to LED <b>H0</b>.',
+    theory: ['<b>NAND</b> = (A · B)′, an AND followed by a NOT.', 'Q is 0 only when <b>all</b> inputs are 1.', 'Chip symbol: <b>&amp;</b> with a bubble on the output.'],
+    steps: ['S0 → NAND input A.', 'S1 → NAND input B.', 'NAND output → H0. Then run the test.'],
+    mcq: [
+      { q: 'The output of a NAND gate is 0 when:', opts: ['any input is 0','all inputs are 1','all inputs are 0','the inputs are different'], ans: 1, why: 'NAND is the opposite of AND.' },
+      { q: 'A small bubble on a gate output means:', opts: ['the output is inverted','the gate has a clock','the output is not used','the gate is slow'], ans: 0, why: 'AND + bubble = NAND, OR + bubble = NOR.' },
+    ],
+    tips: ['Every row of Table 1.4 is the opposite of Table 1.1.'],
+  });
+  const L15 = oneGate('1.5', 'XOR', 'xor2', 'Q = A ⊕ B', xor, {
+    story: 'Build Fig 1.5. Switch <b>S0</b> is input A, switch <b>S1</b> is input B, and the output Q goes to LED <b>H0</b>. The Tables tab also has the exercises for all of Experiment 1.',
+    theory: ['<b>XOR</b> (A ⊕ B) is 1 only when the two inputs are <b>different</b>.', 'Chip symbol: <b>=1</b>, "exactly one input is 1".', 'Two more gates from the manual, for the exercises: <b>NOR</b> = (A + B)′ and <b>XNOR</b> = (A ⊕ B)′.'],
+    steps: ['S0 → XOR input A.', 'S1 → XOR input B.', 'XOR output → H0. Then run the test.'],
+    mcq: [
+      { q: 'With A = 1 and B = 1, the XOR output is:', opts: ['0','1'], ans: 0, why: 'The inputs are the same, so XOR gives 0.' },
+      { q: 'Which gate gives 1 only when both inputs are the same?', opts: ['XOR','NOR','XNOR','NAND'], ans: 2, why: 'XNOR is XOR followed by NOT.' },
+    ],
+    tips: ['XOR and OR differ in one row only: A = B = 1.'],
+  });
+  L15.tables.push(
+    { id: 'e11', title: '1.7 Exercise 1 — name the gate from its symbol', head: ['Symbol','Name'],
+      rows: [['curved back, pointed front', 'OR'], ['flat back, round front', 'AND'], ['flat back, round front, bubble', 'NAND'], ['double curved back, pointed front', 'XOR'], ['curved back, pointed front, bubble', 'NOR'], ['triangle, bubble', 'NOT']].map(([s, n]) => [s, A(n, GATE_NAMES)]) },
+    { id: 'e12', title: '1.7 Exercise 2 — all operations', head: ['A','B','A′','B′','A·B','A+B','(A·B)′','(A+B)′','A⊕B','(A⊕B)′'],
+      rows: range(4).map(n => { const [a, b] = bits(n, 2); return [a, b, ...[not(a), not(b), and(a, b), or(a, b), nand(a, b), nor(a, b), xor(a, b), xnor(a, b)].map(x => A(x))]; }) },
+  );
+
+  // ---------- Experiment 2 ----------
+  const aAndNotB = (a, b) => a & not(b);
+  const L21 = {
+    id: '2.1', exp: 'Experiment 2 (Fig 2.1)', title: 'A·B′ (NOT into AND)', pages: 'manual p. 11–14',
+    objective: 'Join two gates so that the output of one feeds the next.',
+    story: 'Build Fig 2.1: <b>Q = A · B′</b>. Switch <b>S0</b> is A, switch <b>S1</b> is B, and Q goes to LED <b>H0</b>.',
+    theory: ['Do the NOT on a single letter first: B′.', 'Then AND it with A.', 'Q is 1 for one input only: A = 1, B = 0.'],
+    steps: ['S1 → NOT.', 'S0 and the NOT output → AND.', 'AND output → H0. Then run the test.'],
+    parts: [...switches(['A', 'B']), gate('N1', 'not1', -4, -1.4), gate('G1', 'and2', 3, -2.5), led(0, -2.5, 'Q = A · B′')],
+    prewired: [],
+    solution: [['S1.out','N1.a'],['S0.out','G1.a'],['N1.y','G1.b'],['G1.y','H0.in']],
+    check: comb(2, aAndNotB),
+    tables: [truth('t21', 'Table 2.1 — Q = A · B′', 2, aAndNotB, 'H0.in')],
+    mcq: [
+      { q: 'A · B′ is 1 for which input AB?', opts: ['00','01','10','11'], ans: 2, why: 'It needs A = 1 and B = 0.' },
+      { q: '2.7 Q1 — A and B feed an AND gate. B′ and C feed another AND gate. Both ANDs are ORed, and the result is ORed with D′. Q = ?', opts: ['AB + B′C + D′','(A + B)(B′ + C)D′','AB + BC + D','AB · B′C + D′'], ans: 0, why: 'Each AND gives a product (AB and B′C). The two OR gates add them and D′.' },
+    ],
+    tips: ['A · B′ and (A · B)′ are different. The first inverts only B.'],
+  };
+  const L23 = {
+    id: '2.3', exp: 'Experiment 2 (Fig 2.3)', title: '(A + B)′ (OR into NOT)', pages: 'manual p. 13–14',
+    objective: 'Invert the result of a gate.',
+    story: 'Build Fig 2.3: <b>Q = (A + B)′</b>. Switch <b>S0</b> is A, switch <b>S1</b> is B, and Q goes to LED <b>H0</b>.',
+    theory: ['The bar covers the whole expression, so OR first and invert last.', 'OR followed by NOT is a <b>NOR</b>.', 'Q is 1 only when all inputs are 0.'],
+    steps: ['S0 and S1 → OR.', 'OR output → NOT.', 'NOT output → H0. Then run the test.'],
+    parts: [...switches(['A', 'B']), gate('G1', 'or2', -4, -2.5), gate('N1', 'not1', 3, -2.5), led(0, -2.5, 'Q = (A + B)′')],
+    prewired: [],
+    solution: [['S0.out','G1.a'],['S1.out','G1.b'],['G1.y','N1.a'],['N1.y','H0.in']],
+    check: comb(2, nor),
+    tables: [truth('t23', 'Table 2.3 — Q = (A + B)′', 2, nor, 'H0.in')],
+    mcq: [
+      { q: 'OR followed by NOT is the same as one gate:', opts: ['NAND','NOR','XOR','XNOR'], ans: 1, why: '(A + B)′ is NOR.' },
+      { q: '(A + B)′ is 1 for how many rows of Table 2.3?', opts: ['1','2','3','4'], ans: 0, why: 'Only A = 0, B = 0.' },
+    ],
+    tips: ['Q should be the opposite of the OR gate table (Table 1.2) in every row.'],
+  };
+
+  // Figs 2.2 and 2.4 have the same shape: two NOTs, two ANDs and one OR
+  const parts2 = (sub) => [...switches(['A', 'B']), gate('NA', 'not1', -4.5, -5.5, 'NOT A'), gate('NB', 'not1', -4.5, -1.5, 'NOT B'), gate('G1', 'and2', 1, -4.5), gate('G2', 'and2', 1, -0.5), gate('G3', 'or2', 6, -2.5), led(0, -2.5, sub)];
+  const L22 = {
+    id: '2.2', exp: 'Experiment 2 (Fig 2.2)', title: 'A′·B + A·B′ (XOR from basic gates)', pages: 'manual p. 13–14',
+    objective: 'Construct a sum-of-products circuit.',
+    story: 'Build <b>Q = A′ · B + A · B′</b> on LED <b>H0</b>. Then compare its table with the XOR gate from Experiment 1.',
+    theory: ['Each product term needs one AND gate. The OR gate adds the terms.', 'A′ · B is 1 for AB = 01. A · B′ is 1 for AB = 10.', 'Together they give 1 when the inputs differ, so <b>A′B + AB′ = A ⊕ B</b>.'],
+    steps: ['S0 → NOT A, S1 → NOT B.', 'NOT A and S1 → top AND. NOT B and S0 → bottom AND.', 'Both ANDs → OR → H0.'],
+    parts: parts2('Q'),
+    prewired: [],
+    solution: [['S0.out','NA.a'],['S1.out','NB.a'],['NA.y','G1.a'],['S1.out','G1.b'],['NB.y','G2.a'],['S0.out','G2.b'],['G1.y','G3.a'],['G2.y','G3.b'],['G3.y','H0.in']],
+    check: comb(2, xor),
+    tables: [truth('t22', 'Table 2.2 — Q = A′·B + A·B′', 2, xor, 'H0.in')],
+    mcq: [
+      { q: 'A′B + AB′ is the same as:', opts: ['A + B','A ⊕ B','(A ⊕ B)′','(A · B)′'], ans: 1, why: 'It is 1 only when A and B are different.' },
+      { q: 'How many AND gates does A′B + AB′ need?', opts: ['1','2','3','4'], ans: 1, why: 'One AND gate per product term.' },
+    ],
+    tips: ['If Q is 1 when A = B, a direct input and an inverted input are swapped.'],
+  };
+  const L24 = {
+    id: '2.4', exp: 'Experiment 2 (Fig 2.4)', title: 'A′·B′ + A·B (XNOR from basic gates)', pages: 'manual p. 13–15',
+    objective: 'Re-wire the gates of Fig 2.2 to detect equal inputs.',
+    story: 'Same parts as Fig 2.2, new job. Build <b>Q = A′ · B′ + A · B</b> so that LED <b>H0</b> lights when A and B are <b>equal</b>.',
+    theory: ['A′ · B′ is 1 for AB = 00. A · B is 1 for AB = 11.', 'Q is the complement of Fig 2.2: <b>A′B′ + AB = (A ⊕ B)′</b>, an XNOR.'],
+    steps: ['S0 → NOT A, S1 → NOT B.', 'NOT A and NOT B → top AND. S0 and S1 → bottom AND.', 'Both ANDs → OR → H0.'],
+    parts: parts2('Q'),
+    prewired: [],
+    solution: [['S0.out','NA.a'],['S1.out','NB.a'],['NA.y','G1.a'],['NB.y','G1.b'],['S1.out','G2.a'],['S0.out','G2.b'],['G1.y','G3.a'],['G2.y','G3.b'],['G3.y','H0.in']],
+    check: comb(2, xnor),
+    tables: [
+      truth('t24', 'Table 2.4 — Q = A′·B′ + A·B', 2, xnor, 'H0.in'),
+      { id: 'e22', title: '2.7 Exercise 2 — Q = A′·B + (B·C)′', head: ['A','B','C','A′·B','(B·C)′','Q'], rows: range(8).map(n => { const [a, b, c] = bits(n, 3); const p = not(a) & b, q = nand(b, c); return [a, b, c, A(p), A(q), A(p | q)]; }) },
+    ],
+    mcq: [
+      { q: '2.7 Q2 — Which gates build A′ · B + (B · C)′ directly?', opts: ['NOT, AND, NAND, OR','NOT, OR, NOR, AND','2 NOT, 2 OR','AND, XOR'], ans: 0, why: 'NOT for A′, AND for A′·B, NAND for (B·C)′, and OR to add the two parts.' },
+      { q: 'A′B′ + AB is 1 when:', opts: ['A and B are different','A and B are equal','A = 1 only','never'], ans: 1, why: 'It covers 00 and 11.' },
+    ],
+    tips: ['The NOT gates and the OR gate keep the same wiring as Fig 2.2. Only the AND inputs change.'],
+  };
+
+  // ---------- Experiment 3: each law puts its two sides on H0 and H1, so they can be compared live ----------
+  const pair = (t0, t1, t2, t3, s0, s1) => [...switches(['A', 'B', 'C']), gate('G1', t0, -2.5, -6), gate('G2', t1, 4, -5), gate('G3', t2, -2.5, -0.5), gate('G4', t3, 4, 0.5), led(0, -5, s0), led(1, 0.5, s1)];
+  const assocWires = [['S0.out','G1.a'],['S1.out','G1.b'],['G1.y','G2.a'],['S2.out','G2.b'],['G2.y','H0.in'],['S1.out','G3.a'],['S2.out','G3.b'],['S0.out','G4.a'],['G3.y','G4.b'],['G4.y','H1.in']];
+  const and3f = (a, b, c) => a & b & c, or3f = (a, b, c) => a | b | c;
+  const L31A = {
+    buildBoth: true, id: '3.1A', exp: 'Experiment 3.1 (Fig 3.1–3.2)', title: 'Associative Law for AND', pages: 'manual p. 16–18',
+    objective: 'Show that the grouping of ANDed variables does not matter.',
+    story: 'Build both sides of the law. LED <b>H0</b> shows <b>(A · B) · C</b> and LED <b>H1</b> shows <b>A · (B · C)</b>. The two LEDs must always agree.',
+    theory: ['<b>(A · B) · C = A · (B · C) = A · B · C</b>', 'The brackets only choose which pair goes into the first gate.'],
+    steps: ['Top pair: S0, S1 → first AND. Its output and S2 → second AND → H0.', 'Bottom pair: S1, S2 → first AND. S0 and its output → second AND → H1.', 'Flip the switches: H0 and H1 light together.'],
+    parts: pair('and2', 'and2', 'and2', 'and2', '(A·B)·C', 'A·(B·C)'),
+    prewired: [], solution: assocWires,
+    check: comb(3, and3f, and3f),
+    tables: [truth('t31', 'Table 3.1 — (A · B) · C', 3, and3f, 'H0.in'), truth('t32', 'Table 3.2 — A · (B · C)', 3, and3f, 'H1.in')],
+    mcq: [
+      { q: 'How many rows of Table 3.1 have Q = 1?', opts: ['1','3','4','7'], ans: 0, why: 'Only ABC = 111.' },
+      { q: 'Are Table 3.1 and Table 3.2 the same?', opts: ['Yes, in every row','No, they differ at 011','No, they differ at 110','Only when C = 1'], ans: 0, why: 'That is the associative law for AND.' },
+    ],
+    tips: ['If H0 and H1 disagree in one row, one gate has the wrong pair of inputs.'],
+  };
+  const L31B = {
+    buildBoth: true, id: '3.1B', exp: 'Experiment 3.1 (Fig 3.3–3.4)', title: 'Associative Law for OR', pages: 'manual p. 16–18',
+    objective: 'Show that the grouping of ORed variables does not matter.',
+    story: 'The same idea with OR gates. LED <b>H0</b> shows <b>(A + B) + C</b> and LED <b>H1</b> shows <b>A + (B + C)</b>.',
+    theory: ['<b>(A + B) + C = A + (B + C) = A + B + C</b>', 'This is why a three-input OR gate needs no brackets.'],
+    steps: ['Top pair: S0, S1 → first OR. Its output and S2 → second OR → H0.', 'Bottom pair: S1, S2 → first OR. S0 and its output → second OR → H1.', 'Run the test.'],
+    parts: pair('or2', 'or2', 'or2', 'or2', '(A+B)+C', 'A+(B+C)'),
+    prewired: [], solution: assocWires,
+    check: comb(3, or3f, or3f),
+    tables: [truth('t33', 'Table 3.3 — (A + B) + C', 3, or3f, 'H0.in'), truth('t34', 'Table 3.4 — A + (B + C)', 3, or3f, 'H1.in')],
+    mcq: [
+      { q: '3.1.7 Q1 — Which one is the Associative Law for addition?', opts: ['a) X + Y = Y + X','b) (P + Q) + R = P + (Q + R)','c) A · (B + C) = A · B + A · C','d) A + A = A'], ans: 1, why: 'Only the grouping changes. (a) is commutative and (c) is distributive.' },
+      { q: 'How many rows of Table 3.3 have Q = 0?', opts: ['1','3','4','7'], ans: 0, why: 'Only ABC = 000.' },
+    ],
+    tips: ['The wiring is the same as the AND version. Only the gates are different.'],
+  };
+
+  // Distributive law: short side = 2 gates, long side = 3 gates
+  const distParts = (inner, outer, s0, s1) => [...switches(['A', 'B', 'C']), gate('G1', inner, -3, -6.3), gate('G2', outer, 4, -5.6), gate('G3', outer, -3, -2.4), gate('G4', outer, -3, 1), gate('G5', inner, 4, -0.7), led(0, -5.6, s0), led(1, -0.7, s1)];
+  const distWires = [['S1.out','G1.a'],['S2.out','G1.b'],['S0.out','G2.a'],['G1.y','G2.b'],['G2.y','H0.in'],['S0.out','G3.a'],['S1.out','G3.b'],['S0.out','G4.a'],['S2.out','G4.b'],['G3.y','G5.a'],['G4.y','G5.b'],['G5.y','H1.in']];
+  const aAndBorC = (a, b, c) => a & (b | c), aOrBandC = (a, b, c) => a | (b & c);
+  const L32A = {
+    buildBoth: true, id: '3.2A', exp: 'Experiment 3.2 (Fig 3.5–3.6)', title: 'Distributive Law: AND over OR', pages: 'manual p. 19–21',
+    objective: 'Show that A · (B + C) = A · B + A · C.',
+    story: 'LED <b>H0</b> shows <b>A · (B + C)</b> and LED <b>H1</b> shows <b>A · B + A · C</b>. Same result, but one side needs fewer gates.',
+    theory: ['<b>A · (B + C) = A · B + A · C</b>, just like ordinary algebra.', 'The left side uses 2 gates. The right side uses 3.'],
+    steps: ['S1, S2 → OR. S0 and the OR output → AND → H0.', 'S0, S1 → AND. S0, S2 → AND.', 'Both ANDs → OR → H1.'],
+    parts: distParts('or2', 'and2', 'A·(B+C)', 'A·B + A·C'),
+    prewired: [], solution: distWires,
+    check: comb(3, aAndBorC, aAndBorC),
+    tables: [truth('t35', 'Table 3.5 — A · (B + C)', 3, aAndBorC, 'H0.in'), truth('t36', 'Table 3.6 — A · B + A · C', 3, aAndBorC, 'H1.in')],
+    mcq: [
+      { q: '3.2.7 Q1 — X · (Y′ + Z) = ?', opts: ['a) X · Y′ + X · Z','b) X + Y′ · Z','c) (X · Y′) + Z','d) (X + Y) · (X + Z)'], ans: 0, why: 'X is ANDed with each term inside the brackets.' },
+      { q: 'Which form of this function uses fewer two-input gates?', opts: ['A · (B + C)','A · B + A · C','They use the same number'], ans: 0, why: '1 OR + 1 AND, against 2 AND + 1 OR.' },
+    ],
+    tips: ['A (S0) goes to three gates. One socket holds up to 4 plugs.'],
+  };
+  const L32B = {
+    buildBoth: true, id: '3.2B', exp: 'Experiment 3.2 (Fig 3.7–3.8)', title: 'Distributive Law: OR over AND', pages: 'manual p. 19–21',
+    objective: 'Show that A + B · C = (A + B) · (A + C).',
+    story: 'This law does <b>not</b> exist in ordinary algebra. LED <b>H0</b> shows <b>A + B · C</b> and LED <b>H1</b> shows <b>(A + B) · (A + C)</b>.',
+    theory: ['<b>A + B · C = (A + B) · (A + C)</b>', 'AND is done before OR, so A + B · C means A + (B · C).'],
+    steps: ['S1, S2 → AND. S0 and the AND output → OR → H0.', 'S0, S1 → OR. S0, S2 → OR.', 'Both ORs → AND → H1.'],
+    note: 'The manual prints the last table as "Table 3.84". It means Table 3.8.',
+    parts: distParts('and2', 'or2', 'A + B·C', '(A+B)·(A+C)'),
+    prewired: [], solution: distWires,
+    check: comb(3, aOrBandC, aOrBandC),
+    tables: [truth('t37', 'Table 3.7 — A + B · C', 3, aOrBandC, 'H0.in'), truth('t38', 'Table 3.8 — (A + B) · (A + C)', 3, aOrBandC, 'H1.in')],
+    mcq: [
+      { q: 'A + B · C = ?', opts: ['(A + B) · C','A · B + A · C','(A + B) · (A + C)','A · (B + C)'], ans: 2, why: 'OR distributes over AND in Boolean algebra.' },
+      { q: 'With A = 0, B = 1, C = 0, A + B · C is:', opts: ['0','1'], ans: 0, why: 'B · C = 0 and A = 0.' },
+    ],
+    tips: ['The wiring is the same as the last level. AND and OR have swapped places.'],
+  };
+
+  const demParts = (first, second, s0, s1) => [...switches(['A', 'B']), gate('G1', first, -4, -5.5), gate('N1', 'not1', 3, -5.5, 'NOT 1'), gate('N2', 'not1', -4, -1.8, 'NOT 2'), gate('N3', 'not1', -4, 1.2, 'NOT 3'), gate('G2', second, 3, -0.3), led(0, -5.5, s0), led(1, -0.3, s1)];
+  const demWires = [['S0.out','G1.a'],['S1.out','G1.b'],['G1.y','N1.a'],['N1.y','H0.in'],['S0.out','N2.a'],['S1.out','N3.a'],['N2.y','G2.a'],['N3.y','G2.b'],['G2.y','H1.in']];
+  const L33A = {
+    buildBoth: true, id: '3.3A', exp: 'Experiment 3.3 (Fig 3.9–3.10)', title: 'DeMorgan’s First Theorem', pages: 'manual p. 22–24',
+    objective: 'Show that (A · B)′ = A′ + B′.',
+    story: 'LED <b>H0</b> shows <b>(A · B)′</b> and LED <b>H1</b> shows <b>A′ + B′</b>.',
+    theory: ['<b>(A · B)′ = A′ + B′</b>', 'Break the bar and change the sign: AND becomes OR.', 'Both sides are a NAND.'],
+    steps: ['S0, S1 → AND → NOT 1 → H0.', 'S0 → NOT 2, S1 → NOT 3.', 'NOT 2 and NOT 3 → OR → H1.'],
+    parts: demParts('and2', 'or2', '(A · B)′', 'A′ + B′'),
+    prewired: [], solution: demWires,
+    check: comb(2, nand, nand),
+    tables: [truth('t39', 'Table 3.9 — (A · B)′', 2, nand, 'H0.in'), truth('t310', 'Table 3.10 — A′ + B′', 2, nand, 'H1.in')],
+    mcq: [
+      { q: '(A · B)′ = ?', opts: ['A′ · B′','A′ + B′','A + B','A · B′'], ans: 1, why: 'Break the bar and change AND to OR.' },
+      { q: 'Which single gate gives A′ + B′?', opts: ['NOR','XOR','NAND','AND'], ans: 2, why: 'A′ + B′ = (A · B)′.' },
+    ],
+    tips: ['(A · B)′ is not A′ · B′. Try A = 0, B = 1 to see the difference.'],
+  };
+  const L33B = {
+    buildBoth: true, id: '3.3B', exp: 'Experiment 3.3 (Fig 3.11–3.12)', title: 'DeMorgan’s Second Theorem', pages: 'manual p. 22–24',
+    objective: 'Show that (A + B)′ = A′ · B′.',
+    story: 'LED <b>H0</b> shows <b>(A + B)′</b> and LED <b>H1</b> shows <b>A′ · B′</b>.',
+    theory: ['<b>(A + B)′ = A′ · B′</b>', 'Break the bar and change the sign: OR becomes AND.', 'Both sides are a NOR.'],
+    steps: ['S0, S1 → OR → NOT 1 → H0.', 'S0 → NOT 2, S1 → NOT 3.', 'NOT 2 and NOT 3 → AND → H1.'],
+    parts: demParts('or2', 'and2', '(A + B)′', 'A′ · B′'),
+    prewired: [], solution: demWires,
+    check: comb(2, nor, nor),
+    tables: [truth('t311', 'Table 3.11 — (A + B)′', 2, nor, 'H0.in'), truth('t312', 'Table 3.12 — A′ · B′', 2, nor, 'H1.in')],
+    mcq: [
+      { q: '3.3.7 — (X + Y′)′ = ?', opts: ['X′ + Y','X + Y′','X′ · Y','X · Y′'], ans: 2, why: 'Invert each part and change OR to AND: X′ · (Y′)′ = X′ · Y.' },
+      { q: '(A + B)′ is 1 for which input AB?', opts: ['00','01','10','11'], ans: 0, why: 'NOR is 1 only when all inputs are 0.' },
+    ],
+    tips: ['A double complement cancels: (Y′)′ = Y.'],
+  };
+
+  // ---------- Experiment 4 ----------
+  const L41 = {
+    id: '4.1', exp: 'Experiment 4.1 (Fig 4.1)', title: 'NOT from a NAND Gate', pages: 'manual p. 25–27',
+    objective: 'Construct a NOT gate using one NAND gate.',
+    story: 'Build Fig 4.1. Tie both NAND inputs to switch <b>S0</b>. The output Q goes to LED <b>H0</b> and shows <b>A′</b>.',
+    theory: ['NAND is a <b>universal gate</b>: it can build any digital circuit.', 'With both inputs tied together: (A · A)′ = <b>A′</b>.'],
+    steps: ['S0 → NAND input A.', 'NAND input A → NAND input B (ties them together).', 'NAND output → H0. Then run the test.'],
+    parts: [...switches(['A']), gate('G1', 'nand2', 0, -2), led(0, -2, 'Q = A′')],
+    prewired: [],
+    solution: [['S0.out','G1.a'],['G1.a','G1.b'],['G1.y','H0.in']],
+    check: comb(1, not),
+    tables: [truth('t41', 'Table 4.1 — NOT', 1, not, 'H0.in')],
+    mcq: [
+      { q: 'A NAND gate with both inputs tied to A gives:', opts: ['A','A′','0','1'], ans: 1, why: '(A · A)′ = A′.' },
+      { q: 'NAND is called a universal gate because:', opts: ['it is the fastest gate','any digital circuit can be built from it','it has many inputs','it needs no power'], ans: 1, why: 'NOT, AND and OR can all be made from NAND gates.' },
+    ],
+    tips: ['You can also run two wires from S0, one to each input. Both ways are correct.'],
+  };
+  const L42 = {
+    id: '4.2', exp: 'Experiment 4.1 (Fig 4.2)', title: 'AND from NAND Gates', pages: 'manual p. 25–27',
+    objective: 'Construct an AND gate using two NAND gates.',
+    story: 'Build Fig 4.2. Use two NAND gates to make <b>A · B</b> on LED <b>H0</b>.',
+    theory: ['The first NAND gives (A · B)′.', 'The second NAND has its inputs tied together, so it works as a NOT.', '((A · B)′)′ = <b>A · B</b>.'],
+    steps: ['S0 and S1 → NAND 1.', 'NAND 1 output → both inputs of NAND 2.', 'NAND 2 output → H0. Then run the test.'],
+    parts: [...switches(['A', 'B']), gate('G1', 'nand2', -3, -2, 'NAND 1'), gate('G2', 'nand2', 4, -2, 'NAND 2'), led(0, -2, 'Q = A · B')],
+    prewired: [],
+    solution: [['S0.out','G1.a'],['S1.out','G1.b'],['G1.y','G2.a'],['G2.a','G2.b'],['G2.y','H0.in']],
+    check: comb(2, and),
+    tables: [truth('t42', 'Table 4.2 — AND', 2, and, 'H0.in')],
+    mcq: [
+      { q: 'How many NAND gates make one AND gate?', opts: ['1','2','3','4'], ans: 1, why: 'One NAND, then one NAND used as a NOT.' },
+      { q: 'What does the second NAND do in Fig 4.2?', opts: ['It inverts the first output','It adds A and B','It stores a bit','Nothing'], ans: 0, why: 'With its inputs tied together, it is a NOT gate.' },
+    ],
+    tips: ['If H0 shows the opposite of AND, the second NAND is missing.'],
+  };
+  const L43 = {
+    id: '4.3', exp: 'Experiment 4.1 (Fig 4.3)', title: 'OR from NAND Gates', pages: 'manual p. 25–27',
+    objective: 'Construct an OR gate using three NAND gates.',
+    story: 'Build Fig 4.3. Use three NAND gates to make <b>A + B</b> on LED <b>H0</b>.',
+    theory: ['DeMorgan: <b>(A′ · B′)′ = A + B</b>.', 'So invert A, invert B, and NAND the results.'],
+    steps: ['S0 → both inputs of NAND 1 (A′).', 'S1 → both inputs of NAND 2 (B′).', 'NAND 1 and NAND 2 → NAND 3 → H0.'],
+    note: 'The manual prints "Table 4.2" twice. The second one is the OR table (Table 4.3).',
+    parts: [...switches(['A', 'B']), gate('G1', 'nand2', -3, -4.5, 'NAND 1'), gate('G2', 'nand2', -3, 0, 'NAND 2'), gate('G3', 'nand2', 4, -2.2, 'NAND 3'), led(0, -2.2, 'A + B')],
+    prewired: [],
+    solution: [['S0.out','G1.a'],['G1.a','G1.b'],['S1.out','G2.a'],['G2.a','G2.b'],['G1.y','G3.a'],['G2.y','G3.b'],['G3.y','H0.in']],
+    check: comb(2, or),
+    tables: [
+      truth('t43', 'Table 4.3 — OR', 2, or, 'H0.in'),
+      { id: 'e41', title: '4.1.7 Exercise 2 — Q = ((A·B)′ · (C·D)′)′', head: ['A','B','C','D','(A·B)′','(C·D)′','Q'], rows: range(16).map(n => { const [a, b, c, d] = bits(n, 4); const p = nand(a, b), q = nand(c, d); return [a, b, c, d, A(p), A(q), A(nand(p, q))]; }) },
+    ],
+    mcq: [
+      { q: '4.1.7 Q1 — A and B feed a NAND gate. Its output and C′ feed a second NAND gate. Q = ?', opts: ['A · B + C','(A · B)′ + C′','A · B · C′','(A + B) · C'], ans: 0, why: '((A·B)′ · C′)′ = A·B + C by DeMorgan.' },
+      { q: '4.1.7 Q2 — ((A · B)′ · (C · D)′)′ needs how many two-input NAND gates?', opts: ['2','3','4','6'], ans: 1, why: 'One for each inner pair and one to join them. It equals A·B + C·D.' },
+    ],
+    tips: ['If H0 shows A · B, look for a missing inverter before NAND 3.'],
+  };
+  const f42 = (a, b, c) => (a & not(b)) | not(c);
+  const L44 = {
+    id: '4.4', exp: 'Experiment 4.2 (Fig 4.4)', title: 'A·B′ + C′ with Basic Gates', pages: 'manual p. 28–30',
+    objective: 'Build the original circuit before converting it to NAND gates.',
+    story: 'Build Fig 4.4: <b>Q = A · B′ + C′</b> with NOT, AND and OR gates. Q goes to LED <b>H0</b>. The next level builds the same function with NAND gates only.',
+    theory: ['Invert B and C first.', 'AND joins A with B′.', 'OR adds C′.'],
+    steps: ['S1 → NOT B. S2 → NOT C.', 'S0 and NOT B → AND.', 'AND output and NOT C → OR → H0.'],
+    parts: [...switches(['A', 'B', 'C']), gate('NB', 'not1', -6, -3.6, 'NOT B'), gate('NC', 'not1', -0.5, -0.2, 'NOT C'), gate('G1', 'and2', -0.5, -4), gate('G2', 'or2', 5, -2.2), led(0, -2.2, 'Q')],
+    prewired: [],
+    solution: [['S1.out','NB.a'],['S0.out','G1.a'],['NB.y','G1.b'],['S2.out','NC.a'],['G1.y','G2.a'],['NC.y','G2.b'],['G2.y','H0.in']],
+    check: comb(3, f42),
+    tables: [truth('t44', 'Table 4.4 — Q = A · B′ + C′', 3, f42, 'H0.in')],
+    mcq: [
+      { q: 'With C = 0, Q = A · B′ + C′ is:', opts: ['always 0','always 1','equal to A','equal to B'], ans: 1, why: 'C′ = 1, and 1 + anything = 1.' },
+      { q: 'How many different gate types does Fig 4.4 use?', opts: ['1','2','3','4'], ans: 2, why: 'NOT, AND and OR. The NAND version needs only one type.' },
+    ],
+    tips: ['With C = 1, only A = 1, B = 0 lights the LED.'],
+  };
+  const L47 = {
+    id: '4.7', exp: 'Experiment 4.2 (Fig 4.7)', title: 'A·B′ + C′ with NAND Only', pages: 'manual p. 28–31',
+    objective: 'Construct a logic circuit using NAND gates only.',
+    story: 'Build Fig 4.7: the same <b>Q = A · B′ + C′</b> with three NAND gates. Q goes to LED <b>H0</b>. Its table must equal Table 4.4.',
+    theory: ['1. Draw the circuit (Fig 4.4). 2. Replace each gate with its NAND version (Fig 4.5). 3. Cancel back-to-back inverters (Fig 4.6).', '<b>((A · B′)′ · C)′ = A · B′ + C′</b>', 'C goes straight in: its two inverters cancel.'],
+    steps: ['S1 → both inputs of NAND 1 (B′).', 'S0 and NAND 1 → NAND 2.', 'NAND 2 and S2 → NAND 3 → H0.'],
+    parts: [...switches(['A', 'B', 'C']), gate('G1', 'nand2', -6, -2.6, 'NAND 1'), gate('G2', 'nand2', -0.5, -3.2, 'NAND 2'), gate('G3', 'nand2', 5, -2.2, 'NAND 3'), led(0, -2.2, 'Q')],
+    prewired: [],
+    solution: [['S1.out','G1.a'],['G1.a','G1.b'],['S0.out','G2.a'],['G1.y','G2.b'],['G2.y','G3.a'],['S2.out','G3.b'],['G3.y','H0.in']],
+    check: comb(3, f42),
+    tables: [truth('t45', 'Table 4.5 — NAND only', 3, f42, 'H0.in')],
+    mcq: [
+      { q: '4.2.7 Q1 — Which NAND-only circuit gives A · B + C′?', opts: ['((A · B)′ · C)′','((A · B)′ · C′)′','(A · B · C)′','((A · B) · C)′'], ans: 0, why: 'DeMorgan: ((A·B)′ · C)′ = A·B + C′. Two NAND gates are enough.' },
+      { q: 'Why can two back-to-back inverters be removed?', opts: ['They slow the clock','(X′)′ = X','They make a NAND','X · X = X'], ans: 1, why: 'Inverting twice gives the original signal.' },
+    ],
+    tips: ['C is not inverted before NAND 3. NAND 3 does it.'],
+  };
+
+  // ---------- Experiment 5 ----------
+  // Inputs on the left edge, each with its own NOT gate, like the vertical lines in Fig 5.1 and 5.3
+  const inputs5 = (zz) => zz.flatMap((z, i) => [{ id: 'S' + i, type: 'switch', x: -11.5, z, label: VARS[i], pin: 'right', small: true }, gate('N' + i, 'not1', -6.5, z, 'NOT ' + VARS[i])]);
+  const notWires = (k) => range(k).map(i => ['S' + i + '.out', 'N' + i + '.a']);
+  const LIT = Object.fromEntries(VARS.flatMap((v, i) => [[v, 'S' + i + '.out'], [v + '′', 'N' + i + '.y']]));
+  // Wires every product term as a daisy chain; the first `given` terms are pre-wired and the player does the rest
+  const termWires = (terms, given) => {
+    const last = {}, pre = [], todo = [];
+    terms.forEach((t, k) => t.forEach((lit5, j) => { const src = LIT[lit5], dst = 'G' + k + '.' + 'abcd'[j]; (k < given ? pre : todo).push([last[src] || src, dst]); last[src] = dst; }));
+    return { pre, todo };
+  };
+  // Original (unsimplified) sum of products: one AND per term into the 8-input OR, spare OR inputs tied to L
+  const sopLevel = (terms, given, zSwitch, zGate) => {
+    const w = termWires(terms, given);
+    const spare = range(8).slice(terms.length).map(i => 'OR.i' + i);
+    return {
+      parts: [...inputs5(zSwitch), ...terms.map((t, k) => gate('G' + k, 'and' + t.length, 1.5, zGate[k], t.join(''))), gate('OR', 'or8', 7, 0), { id: 'GND', type: 'railL', x: 6.6, z: 4.6, label: 'L', sub: '0' }, led(0, 0, 'Q', 11.5)],
+      prewired: [...w.pre, ...terms.map((_, k) => ['G' + k + '.y', 'OR.i' + k]), ...spare.map((p, i) => [i ? spare[i - 1] : 'GND.out', p]), ['OR.y', 'H0.in']],
+      solution: [...notWires(zSwitch.length), ...w.todo],
+    };
+  };
+  const f51 = (a, b, c) => (not(b) & not(c)) | (b & c) | (not(a) & b);
+  const terms51 = [['A′','B′','C′'], ['A′','B','C′'], ['A′','B','C'], ['A','B′','C′'], ['A','B','C']];
+  const L51A = {
+    id: '5.1A', exp: 'Experiment 5.1 (Fig 5.1)', title: 'Boolean Algebra: Original Circuit', pages: 'manual p. 32–35',
+    objective: 'Build the full expression before simplifying it.',
+    story: '<b>Q = A′B′C′ + A′BC′ + A′BC + AB′C′ + ABC</b>. The first three AND gates and the OR gate are pre-wired. <b>You finish it</b>: feed the three NOT gates, then wire the <b>AB′C′</b> and <b>ABC</b> gates.',
+    theory: ['Each product term lights Q for one row of the truth table: 000, 010, 011, 100 and 111.', 'So Q = Σm(0, 2, 3, 4, 7).', 'This circuit needs 3 NOT, 5 three-input AND and one 5-input OR gate.'],
+    steps: ['A → NOT A, B → NOT B, C → NOT C.', 'AB′C′ gate: A, NOT B, NOT C.', 'ABC gate: A, B, C.'],
+    note: 'The manual uses the LOGISIM simulator for Experiment 5. The board OR gate has 8 inputs, so the 3 spare ones are tied to L.',
+    ...sopLevel(terms51, 3, [-4.5, 0, 4.5], [-6, -3, 0, 3, 6]),
+    check: comb(3, f51),
+    tables: [
+      truth('t51', 'Table 5.1 — original expression', 3, f51, 'H0.in'),
+    ],
+    mcq: [
+      { q: 'Which minterms make Q = 1?', opts: ['Σm(0,2,3,4,7)','Σm(1,5,6)','Σm(0,1,2,3,4)','Σm(3,5,6,7)'], ans: 0, why: 'A′B′C′ = 0, A′BC′ = 2, A′BC = 3, AB′C′ = 4, ABC = 7.' },
+      { q: 'A′B′C′ + AB′C′ simplifies to:', opts: ['A′','B′C′','A B′','C′'], ans: 1, why: 'B′C′(A′ + A) = B′C′ · 1 = B′C′.' },
+    ],
+    tips: ['A socket that is full (4 plugs) is not the end: hop from any input that already carries the signal.'],
+  };
+  const L51B = {
+    id: '5.1B', exp: 'Experiment 5.1 (Fig 5.2)', title: 'Boolean Algebra: Simplified Circuit', pages: 'manual p. 32–35',
+    objective: 'Build the simplified expression and get the same truth table.',
+    story: 'The same function, simplified: <b>Q = B′C′ + BC + A′B</b>. Build all of it and check that the table equals Table 5.1.',
+    theory: ['A′B′C′ + AB′C′ = <b>B′C′</b>', 'A′BC + ABC = <b>BC</b>', 'A′BC′ + A′BC = <b>A′B</b>. The term A′BC is used twice, because X + X = X.', 'Now 3 two-input AND gates and one 3-input OR gate are enough.'],
+    steps: ['A → NOT A, B → NOT B, C → NOT C.', 'B′C′ gate: NOT B, NOT C. BC gate: B, C. A′B gate: NOT A, B.', 'The three ANDs → OR → H0.'],
+    parts: [...inputs5([-4.5, 0, 4.5]), gate('G0', 'and2', 0, -4.5, 'B′C′'), gate('G1', 'and2', 0, 0, 'BC'), gate('G2', 'and2', 0, 4.5, 'A′B'), gate('OR', 'or3', 6, 0), led(0, 0, 'Q')],
+    prewired: [],
+    solution: [...notWires(3), ...termWires([['B′','C′'], ['B','C'], ['A′','B']], 0).todo, ['G0.y','OR.a'], ['G1.y','OR.b'], ['G2.y','OR.c'], ['OR.y','H0.in']],
+    check: comb(3, f51),
+    tables: [truth('t52', 'Table 5.2 — simplified expression', 3, f51, 'H0.in')],
+    mcq: [
+      { q: '5.1.7 — Simplify ABC + A′ + AB′C:', opts: ['A′ + C','A + C','A′ · C','1'], ans: 0, why: 'ABC + AB′C = AC. Then A′ + AC = A′ + C.' },
+      { q: 'Are Table 5.1 and Table 5.2 identical?', opts: ['Yes','No, they differ at 101','No, they differ at 010'], ans: 0, why: 'Simplifying changes the circuit, not the function.' },
+      { q: 'Which rule lets the term A′BC be used twice?', opts: ['X + X = X','X · X′ = 0','X + 1 = 1','(X′)′ = X'], ans: 0, why: 'Adding a copy of a term does not change the sum.' },
+    ],
+    tips: ['A is used only once here, inverted. The original circuit needed it in every term.'],
+  };
+
+  const f52 = (a, b, c, d) => not(d) | (a & not(c)) | (not(a) & not(b) & c);
+  const terms52 = [['A′','B′','C','D'], ['A','B','C′','D'], ['A','B′','C′'], ['A′','C','D′'], ['A','C','D′'], ['C′','D′']];
+  const L52A = {
+    id: '5.2A', exp: 'Experiment 5.2 (Fig 5.3)', title: 'K-Map: Original Circuit', pages: 'manual p. 36–39',
+    objective: 'Build a four-variable expression and read its K-map.',
+    story: '<b>Q = A′B′CD + ABC′D + AB′C′ + A′CD′ + ACD′ + C′D′</b>. The first four AND gates and the OR gate are pre-wired. <b>You finish it</b>: feed the four NOT gates, then wire the <b>ACD′</b> and <b>C′D′</b> gates.',
+    theory: ['A term with fewer letters covers more rows: C′D′ covers 4 of the 16 rows, A′B′CD covers 1.', 'In a K-map, columns and rows go 00, 01, <b>11, 10</b>, so neighbours differ in one bit.', 'Group the 1s in blocks of 1, 2, 4 or 8. Bigger blocks give shorter terms.'],
+    steps: ['A, B, C, D → their NOT gates.', 'ACD′ gate: A, C, NOT D.', 'C′D′ gate: NOT C, NOT D.'],
+    note: 'The manual uses the LOGISIM simulator for Experiment 5. The board OR gate has 8 inputs, so the 2 spare ones are tied to L.',
+    ...sopLevel(terms52, 4, [-6, -2, 2, 6], [-7, -4.2, -1.4, 1.4, 4.2, 7]),
+    check: comb(4, f52),
+    tables: [
+      truth('t53', 'Table 5.3 — original expression', 4, f52, 'H0.in'),
+      { id: 'k52', title: 'K-map (rows AB, columns CD)', head: ['AB \\ CD','00','01','11','10'],
+        rows: [0, 1, 3, 2].map(ab => [bits(ab, 2).join(''), ...[0, 1, 3, 2].map(cd => A(f52(...bits(ab, 2), ...bits(cd, 2))))]) },
+    ],
+    mcq: [
+      { q: '5.2.5 — The simplified expression is:', opts: ['D′ + AC′ + A′B′C','D + AC + ABC','D′ + A′C + AB','C′ + D′'], ans: 0, why: 'The 00 and 10 columns give D′. The other groups give AC′ and A′B′C.' },
+      { q: 'Why is the K-map column order 00, 01, 11, 10?', opts: ['It is alphabetical','Neighbours differ in one bit','It puts the 1s first','To save space'], ans: 1, why: 'Then two neighbouring 1s always remove one variable.' },
+    ],
+    tips: ['Start NOT C and NOT D from an input that already carries the signal if the wire looks crowded.'],
+  };
+  const f52e = (a, b, c) => not(c) | (not(a) & not(b)) | (a & b);
+  const L52B = {
+    id: '5.2B', exp: 'Experiment 5.2 (Fig 5.4)', title: 'K-Map: Simplified Circuit', pages: 'manual p. 36–39',
+    objective: 'Build the K-map result and get the same truth table.',
+    story: 'The K-map gives <b>Q = D′ + AC′ + A′B′C</b>. Build it with 4 NOT, 2 AND and 1 OR gate.',
+    theory: ['Group of 8 (columns 00 and 10) → <b>D′</b>.', 'Group of 4 (A = 1, C = 0) → <b>AC′</b>.', 'Group of 2 (A = 0, B = 0, C = 1) → <b>A′B′C</b>.', 'The original circuit needed 6 AND gates and a 6-input OR gate.'],
+    steps: ['A, B, C, D → their NOT gates.', 'AC′ gate: A, NOT C. A′B′C gate: NOT A, NOT B, C.', 'Both ANDs and NOT D → OR → H0.'],
+    parts: [...inputs5([-6, -2, 2, 6]), gate('G0', 'and2', 0, -4, 'AC′'), gate('G1', 'and3', 0, 0.5, 'A′B′C'), gate('OR', 'or3', 6, 0), led(0, 0, 'Q')],
+    prewired: [],
+    solution: [...notWires(4), ...termWires([['A','C′'], ['A′','B′','C']], 0).todo, ['G0.y','OR.a'], ['G1.y','OR.b'], ['N3.y','OR.c'], ['OR.y','H0.in']],
+    check: comb(4, f52),
+    tables: [
+      truth('t54', 'Table 5.4 — simplified expression', 4, f52, 'H0.in'),
+      { id: 'k52e', title: '5.2.7 Exercise — K-map of C′ + A′B′ + AB (rows A, columns BC)', head: ['A \\ BC','00','01','11','10'], rows: [0, 1].map(a => [a, ...[0, 1, 3, 2].map(bc => A(f52e(a, bc >> 1, bc & 1)))]) },
+    ],
+    mcq: [
+      { q: '5.2.7 — K-map with 1s at A′B′C′, A′B′C, A′BC′, AB′C′, ABC and ABC′. Simplified expression?', opts: ['C′ + A′B′ + AB','C + A′B + AB′','B′ + AC','A′ + B + C′'], ans: 0, why: 'Columns B′C′ and BC′ (4 ones) → C′. Row A′: B′C′, B′C → A′B′. Row A: BC, BC′ → AB.' },
+      { q: 'A K-map group of 4 cells in a 4-variable map gives a term with:', opts: ['1 letter','2 letters','3 letters','4 letters'], ans: 1, why: 'Each doubling of the group removes one letter: 4 − 2 = 2.' },
+    ],
+    tips: ['D needs no AND gate: NOT D goes straight into the OR gate.'],
+  };
 
   // ---------- Experiment 6 ----------
   const vote = (a, b, c) => a & (b | c);
@@ -400,6 +876,14 @@
     tips: ['If it counts up, you clocked from Q instead of Q′.'],
   };
 
-  global.LEVELS = [L6A, L6B, L7, L81A, L81B, L82, L91, L92, L10, L11U, L11D];
-  global.LevelUtil = { bits };
+  global.LEVELS = [L11, L12, L13, L14, L15, L21, L22, L23, L24, L31A, L31B, L32A, L32B, L33A, L33B, L41, L42, L43, L44, L47, L51A, L51B, L52A, L52B,
+    L6A, L6B, L7, L81A, L81B, L82, L91, L92, L10, L11U, L11D];
+  // Both LEDs show the same function in buildBoth levels, so a truth table cannot tell whether
+  // the second circuit was built. Returns the pins that show it was skipped.
+  const skipped = (L, sim) => {
+    if (!L.buildBoth) return [];
+    const unused = sim.order.filter(c => c.def.op && !sim.pinConnected(c.id + '.y')).map(c => c.id + '.y');
+    return sim.netOf['H0.in'] === sim.netOf['H1.in'] ? ['H1.in', ...unused] : unused;
+  };
+  global.LevelUtil = { bits, skipped };
 })(typeof window !== 'undefined' ? window : globalThis);

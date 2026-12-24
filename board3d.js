@@ -19,7 +19,8 @@
     if (t === 'railH' || t === 'railL') return { w: 1.4, d: 1.2, pins: { out: [0.25, 0] } };
     if (t === 'led') return { w: 1.4, d: 1.2, pins: { in: [-0.75, 0] } };
     if (t === 'not1') return { w: 2.0, d: 1.3, pins: { a: [-1.35, 0], y: [1.35, 0] } };
-    if (t === 'and3') return { w: 2.0, d: 1.7, pins: { a: [-1.35, -0.55], b: [-1.35, 0], c: [-1.35, 0.55], y: [1.35, 0] } };
+    if (t === 'and4') return { w: 2.0, d: 2.2, pins: { a: [-1.35, -0.84], b: [-1.35, -0.28], c: [-1.35, 0.28], d: [-1.35, 0.84], y: [1.35, 0] } };
+    if (t === 'and3' || t === 'or3') return { w: 2.0, d: 1.7, pins: { a: [-1.35, -0.55], b: [-1.35, 0], c: [-1.35, 0.55], y: [1.35, 0] } };
     if (t === 'or8') { const pins = { y: [1.35, 0] }; range(8, -1.75, 0.5).forEach((z, k) => pins['i' + k] = [-1.35, z]); return { w: 2.0, d: 4.6, pins }; }
     if (t === 'fa') return { w: 2.6, d: 2.4, pins: { A: [-0.55, 1.55], B: [0.55, 1.55], S: [0.6, -1.55], Cin: [1.65, 0], Cout: [-1.65, 0] } };
     if (t === 'dec38') { const pins = { A2: [-1.65, -1.2], A1: [-1.65, 0], A0: [-1.65, 1.2] }; range(8, -1.75, 0.5).forEach((z, k) => pins['D' + k] = [1.65, z]); return { w: 2.6, d: 4.6, pins }; }
@@ -31,7 +32,7 @@
     return { w: 2.0, d, pins: { a: [-1.35, -o], b: [-1.35, o], y: [1.35, 0] } };
   }
 
-  const SYMBOL = { and2: '&', and3: '&', or2: '≥1', or8: '≥1', xor2: '=1', nand2: '&', nor2: '≥1', not1: '1' };
+  const SYMBOL = { and2: '&', and3: '&', and4: '&', or2: '≥1', or3: '≥1', or8: '≥1', xor2: '=1', nand2: '&', nor2: '≥1', not1: '1' };
   const PIN_LABEL = { Qn: 'Q̄', Cin: 'Cin', Cout: 'Co' };
 
   function canvasTex(wu, du, draw, ppu) {

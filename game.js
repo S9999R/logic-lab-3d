@@ -3,7 +3,7 @@
   'use strict';
   const { Circuit, segsToDigit } = window.LogicSim;
   const LEVELS = window.LEVELS;
-  const bits = window.LevelUtil.bits;
+  const { bits, skipped } = window.LevelUtil;
   const $ = (s) => document.querySelector(s);
   const el = (tag, attrs, html) => { const e = document.createElement(tag); if (attrs) for (const k in attrs) { if (k === 'class') e.className = attrs[k]; else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); } if (html != null) e.innerHTML = html; return e; };
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -54,15 +54,15 @@
 
   const partOf = (id) => G.level.parts.find(p => p.id === id);
   const partName = (p) => p.label + (p.sub ? ' (' + p.sub + ')' : '');
-  const PIN_FRIENDLY = { a: 'input A', b: 'input B', c: 'input C', y: 'output', out: 'output', in: 'input', Qn: 'Q̄ (Q′)', Cin: 'carry in', Cout: 'carry out' };
-  const pinName = (pin) => { const [cid, n] = pin.split('.'); const p = partOf(cid); const t = p.type; let nm = PIN_FRIENDLY[n] || n; if (/^i\d$/.test(n)) nm = 'input ' + n.slice(1); return (p ? (t.match(/2|3|1|8/) && !['dec38'].includes(t) ? p.label + ' gate' : partName(p)) : cid) + ' · ' + nm; };
+  const PIN_FRIENDLY = { y: 'output', out: 'output', in: 'input', Qn: 'Q̄ (Q′)', Cin: 'carry in', Cout: 'carry out' };
+  const pinName = (pin) => { const [cid, n] = pin.split('.'); const p = partOf(cid); const isGate = /^(and|or|xor|nand|nor|not)\d$/.test(p.type); let nm = PIN_FRIENDLY[n] || n; if (isGate && /^[a-d]$/.test(n)) nm = 'input ' + n.toUpperCase(); if (/^i\d$/.test(n)) nm = 'input ' + n.slice(1); return (p ? (isGate ? p.label + ' gate' : partName(p)) : cid) + ' · ' + nm; };
   const allWires = () => G.pre.concat(G.wires);
 
   // ---------- level loading ----------
   function loadLevel(i) {
     G.li = i; G.level = LEVELS[i];
     const L = G.level;
-    prog.last = i; save();
+    prog.last = L.id; save();
     G.sim = new Circuit(L.parts);
     G.pre = L.prewired.map(([a, b]) => ({ a, b, color: '#9aa4b5', locked: true }));
     const saved = LP(L.id).wires;
@@ -195,13 +195,15 @@
         if (delay) await sleep(st.expect ? delay : delay * 0.5);
       }
     }
-    const pass = !sim.shorts.length && rows.every(r => r.ok) && !hiddenFail;
+    const pass = !sim.shorts.length && rows.every(r => r.ok) && !hiddenFail && !skipped(L, sim).length;
     return { rows, hiddenFail, pass };
   }
 
   function diagnose() {
     const L = G.level, sim = G.sim, c = L.check, msgs = [];
     if (sim.shorts.length) msgs.push('⚡ Short circuit: ' + sim.shorts.map(s => s.map(pinName).join(' + ')).join('; '));
+    const skip = skipped(L, sim);
+    if (skip.length) msgs.push('Build <b>both</b> circuits: H0 and H1 each need their own gates. Not done yet: ' + skip.map(pinName).join(', ') + '.');
     const outs = c.kind === 'comb' ? c.outs : [...new Set(c.steps.flatMap(s => s.expect ? Object.keys(s.expect) : []))];
     for (const p of outs) if (!sim.netHasDriver(p)) msgs.push(pinName(p) + ' has no signal source. Wire an output to it.');
     const ins = c.kind === 'comb' ? c.ins : L.parts.filter(p => p.type === 'switch' || p.type === 'button').map(p => p.id);
@@ -306,7 +308,7 @@
   // ---------- left: level list ----------
   function starsOf(L) { const p = LP(L.id); return [p.board, tablesDone(L), quizDone(L)]; }
   function renderLevels() {
-    const nav = $('#levels'); nav.innerHTML = '<div class="lvhead">Experiments 6 → 11</div>';
+    const nav = $('#levels'); nav.innerHTML = '<div class="lvhead">Experiments 1 → 11</div>';
     let total = 0;
     LEVELS.forEach((L, i) => {
       const s = starsOf(L); total += s.filter(Boolean).length;
@@ -500,13 +502,13 @@
   function closeModal() { $('#modal').style.display = 'none'; }
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   function answerSheet() {
-    let h = '<h2>📖 DLD Lab Manual: solved answers, Experiments 6 → 11</h2><div class="mute">The same answers are in ANSWERS.md next to the game folder.</div>';
+    let h = '<h2>📖 DLD Lab Manual: solved answers, Experiments 1 → 11</h2><div class="mute">The same answers are in ANSWERS.md next to the game folder.</div>';
     for (const L of LEVELS) h += '<h3 style="margin-top:22px;border-top:1px solid var(--line);padding-top:12px">' + L.exp + ' · ' + L.title + ' <span class="mute">(' + L.pages + ')</span></h3>' + keyHTML(L);
     modal(h);
   }
   function help() {
     modal('<h2>How to play</h2>' +
-      '<p>Each level is one experiment from your lab manual (6 → 11). Build the circuit on the 3D trainer board, run the test, then fill in the lab tables and the quiz. Every level earns 3 stars: <b>Board · Tables · Quiz</b>.</p>' +
+      '<p>Each level is one experiment from your lab manual (1 → 11). Build the circuit on the 3D trainer board, run the test, then fill in the lab tables and the quiz. Every level earns 3 stars: <b>Board · Tables · Quiz</b>.</p>' +
       '<h3>Wiring</h3><ul><li><b>Click a socket</b>, then <b>click another socket</b> to plug in a jumper wire. Pick the wire colour in the toolbar.</li><li>Gold sockets are <b>outputs</b>, silver sockets are <b>inputs</b>. One output can feed many inputs, but two outputs on one wire = short circuit (blocked).</li><li>Click a wire to select it, then press <kbd>Del</kbd> or 🗑. <b>Right-click</b> a wire deletes it straight away. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li><li>A wire glows, with travelling sparks, while it carries a <b>1</b>.</li></ul>' +
       '<h3>Board</h3><ul><li>Click a <b>switch</b> to flip it (H = 1, L = 0). Click the red <b>push button</b> for one clock pulse.</li><li>Drag to rotate, right-drag (or <kbd>Shift</kbd>+drag) to pan, scroll or pinch to zoom. <kbd>T</kbd> = top view, <kbd>R</kbd> = reset view.</li></ul>' +
       '<h3>Exam tips</h3><ul><li>Grey wires are pre-wired parts of the kit, so you only build the part that teaches the idea.</li><li>💡 Solution auto-wires the reference circuit, so you can study it, then clear and try again.</li><li>📖 Answer Sheet has every solved table and MCQ for revision.</li></ul>' +
@@ -612,7 +614,10 @@
 
   // ---------- boot ----------
   setMute();
-  const startLevel = (() => { const m = location.search.match(/[?&]level=([^&]+)/); if (m) { const i = LEVELS.findIndex(L => L.id === decodeURIComponent(m[1])); if (i >= 0) return i; } return Math.min(prog.last || 0, LEVELS.length - 1); })();
+  const startLevel = (() => { const m = location.search.match(/[?&]level=([^&]+)/); if (m) { const i = LEVELS.findIndex(L => L.id === decodeURIComponent(m[1])); if (i >= 0) return i; } 
+    // Saves made before Experiments 1–5 were added hold a list position, counted from Experiment 6
+    if (typeof prog.last === 'number') return Math.min(LEVELS.findIndex(L => L.id === '6') + prog.last, LEVELS.length - 1);
+    return Math.max(0, LEVELS.findIndex(L => L.id === prog.last)); })();
   loadLevel(startLevel);
   requestAnimationFrame(frame);
   if (!prog.seenHelp) { prog.seenHelp = true; save(); help(); }

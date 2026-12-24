@@ -3,7 +3,7 @@
 **▶ Play it here: https://s9999r.github.io/logic-lab-3d/**
 
 A 3D digital trainer board in your browser. Build the circuits from DLD lab
-Experiments 6 to 11, flip the switches, and watch the signals move through the wires.
+Experiments 1 to 11, flip the switches, and watch the signals move through the wires.
 
 ![Wiring a circuit, flipping switches and running the test](media/demo.gif)
 
@@ -41,6 +41,16 @@ Experiments 6 to 11, flip the switches, and watch the signals move through the w
 
 | Level | Experiment |
 |---|---|
+| 1.1 · 1.2 · 1.3 | AND gate · OR gate · NOT gate |
+| 1.4 · 1.5 | NAND gate · XOR gate |
+| 2.1 · 2.2 · 2.3 · 2.4 | Logic circuits from basic gates |
+| 3.1A · 3.1B | Associative law |
+| 3.2A · 3.2B | Distributive law |
+| 3.3A · 3.3B | DeMorgan's theorems |
+| 4.1 · 4.2 · 4.3 | NOT, AND and OR from NAND gates |
+| 4.4 · 4.7 | A·B′ + C′ with basic gates · with NAND only |
+| 5.1A · 5.1B | Simplify with Boolean algebra |
+| 5.2A · 5.2B | Simplify with a K-map |
 | 6 · 6E | Combinational logic from a word problem (committee vote, majority) |
 | 7 | BCD to 7-segment display |
 | 8.1A · 8.1B | Half adder · full adder |
